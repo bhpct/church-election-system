@@ -81,6 +81,31 @@
 *   **開票報表票數變動虛線與誦讀指引 (Tally Report Vote Grouping Divider Lines)**：
     *   各輪開票報表候選人依票數由高至低排列，當票數變動時自動產生虛線分隔區間（如 `------ 以下 獲得 10 票 候選人名單 ------`），輔助議長在復會時快速、無誤地誦讀得票名單；開票中心同步支援單輪一鍵輸出列印。
 
+## 6. 近期重要強化與封存現況（截至 2026-11-26）
+
+### 核心問題修復與實務強化
+*   **多席圈選防重置與選票列印分頁穩定化 (`28b92b6`)**：
+    *   選民端新增 `getBallotConfigSignature()` 比對選票結構特徵，避免後台即時更新出席人數／發票數時觸發選票重繪而清空選民已圈選槽位；僅在候選名單或分區配置實際異動時重繪並嘗試保留原圈選。
+    *   強化選票批次列印分頁計算與公印渲染流程，解決大量列印時缺頁與排版錯位問題。
+*   **候選資格跨次別安全連動與投票端防禦 (`929b059`)**：
+    *   移除原先 `startRound()` 與全域同步時無條件覆寫 `round_1.candidate_ids` 的邏輯，避免在第一次手動剔除的候選人在投票開始或開票後被還原並流入第二次晉級系統。
+    *   導入項次層級 `excluded_candidate_ids` 與統一資格檢核函式（`normalizeQualificationsArray`、`isCandidateEligibleForRound`、`computeEligibleCandidateIds`），於同項次未開始（`PENDING`）次別間安全連動手動剔除，同時保護晉級精靈產生的 `is_promotion_list: true` 名單不被未晉級人員污染。
+    *   `voter.js` 投票端新增 `excluded_candidate_ids`、`qualifications`、`elected_item` 與 `is_ineligible` 縱深過濾；練習模式仍維持全場候選人資料庫名單（排除 `is_ineligible`）。
+*   **長老教會選舉用語正名 (`929b059`)**：
+    *   前端管理、投票、投影與說明頁面統一將「第 X 輪 / 輪次 / 本輪 / 下一輪」正名為「**第 X 次 / 次別 / 本次 / 下一次**」，同時維持 Firestore 路徑 `rounds`、`round_1`～`round_3` 不變以確保資料與已印選票 QR Code 100% 相容。
+*   **完整遞迴式 Firestore 資料庫備份工具 (`backend/backup_firestore.js`)**：
+    *   修正舊版腳本寫死錯誤大寫子集合名稱（`Rounds`、`Candidates`、`Keys`）且未依檔案目錄解析輸出路徑的問題；改為透過 `doc.ref.listCollections()` 遞迴匯出所有集合與多層子集合（包含 `elections/*/candidates`、`items`、`items/*/rounds`、`keys`、`votes`），並寫入根目錄 `firestore_backup.json`。
+
+### 部署與備份現況（重新開啟專案必讀）
+1.  **託管架構**：
+    *   **前端**：透過 GitHub Pages 直接部署 `main` 分支靜態檔案（`https://bhpct.github.io/church-election-system/frontend/`），無啟用 Firebase Hosting（根目錄 `firebase.json` 僅管理 `firestore.rules`）。
+    *   **後端與資料庫**：Node.js API 位於 `backend/`（Cloud Run）；資料庫與帳號權限位於 Firebase Firestore / Auth。
+2.  **本地完整備份與敏感檔案**：
+    *   專案根目錄之 `Church_Election_Backup_V*.zip` 與 `firestore_backup.json`、`backend/.env`、`backend/firebase-adminsdk.json` 均受 `.gitignore` 排除，**不會上傳至 GitHub**，重啟時請妥善保存最新備份壓縮檔。
+3.  **已知系統設計特性提示（維護參考）**：
+    *   **調整名單跨次別連動**：在同項次任一 `PENDING` 次別將人員移出候選區，會記錄於該項次 `excluded_candidate_ids` 並同步排除同項次其他待命次別；調整名單視窗內「自動分配名單 (`btnAutoAssign`)」若點擊後儲存，會依資格/分區重新匯整所有合格人員並清空手動剔除清單。
+    *   **選舉中途資料庫鎖定範圍**：`checkElectionLockState()` 僅於有次別處於 `ACTIVE` 或 `CLOSED` 時鎖定「Excel 匯入」與「刪除候選人」；當所有已結束次別進入 `PUBLISHED`（尚未開始下一次）時按鈕會解鎖，正式選舉期間仍應避免直接刪除已開票候選人文件以免影響報表對照。
+
 ## 結語
-目前的系統已經是一個具備「企業級多租戶權限隔離」與「大會高可靠度開票防呆」的高安全性應用程式，所有的程式碼與規範皆已完整固化！
+目前的系統已經是一個具備「企業級多租戶權限隔離」與「大會高可靠度開票防呆」的高安全性應用程式，所有的程式碼、規則與資料備份規範皆已完整固化！
 
